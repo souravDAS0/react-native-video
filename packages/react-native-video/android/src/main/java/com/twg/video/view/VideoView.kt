@@ -381,14 +381,22 @@ class VideoView @JvmOverloads constructor(
     playerView.setShutterBackgroundColor(Color.BLACK)
 
     if (movedToRootForPiP) {
+      // Remove playerView from wherever it currently lives (root content during PiP).
+      // Do this before the activity null-check so we don't leave it orphaned if the
+      // activity is gone — detaching is safe even without an activity reference.
       (playerView.parent as? ViewGroup)?.removeView(playerView)
 
-      val currentActivity = applicationContent.currentActivity ?: return
-      val rootContent = currentActivity.window.decorView.findViewById<ViewGroup>(android.R.id.content)
+      val currentActivity = applicationContent.currentActivity
+      if (currentActivity != null) {
+        // Belt-and-suspenders: remove from root content in case removeView above missed it
+        // (e.g. playerView.parent was already null for some reason).
+        val rootContent = currentActivity.window.decorView.findViewById<ViewGroup>(android.R.id.content)
+        if (playerView.parent == rootContent) {
+          rootContent.removeView(playerView)
+        }
+      }
 
-      rootContent.removeView(playerView)
-
-      // Restore root content views
+      // Always restore root content views and reset PiP state regardless of activity nullability.
       rootContentViews.forEach { it.visibility = View.VISIBLE }
       rootContentViews = listOf()
       movedToRootForPiP = false
